@@ -1,7 +1,7 @@
 {
   "name": "Control de Gastos",
   "short_name": "Gastos",
-  "description": "Control personal de gastos, presupuestos, gastos fijos y metas en colones.",
+  "description": "Control personal de gastos, cuentas bancarias de CR, presupuestos, gastos fijos y sobres en colones.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
