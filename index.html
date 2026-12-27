@@ -82,7 +82,7 @@
       </button>
 
       <nav style="display:flex;flex-direction:column;gap:4px;">
-        <button class="nav-item active" data-view="dashboard"><span class="ni">📊</span> Resumen</button>
+        <button class="nav-item active" data-view="dashboard"><span class="ni">🏠</span> Inicio</button>
         <button class="nav-item" data-view="transactions"><span class="ni">🧾</span> Movimientos</button>
         <button class="nav-item" data-view="budgets"><span class="ni">🎯</span> Presupuestos</button>
         <button class="nav-item" data-view="fixed"><span class="ni">🔁</span> Gastos Fijos</button>
@@ -104,7 +104,7 @@
     <main class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <h2 class="topbar-title" id="view-title">Resumen</h2>
+          <h2 class="topbar-title" id="view-title">Inicio</h2>
           <div class="sync-pill mobile-sync" id="sync-status-mobile"><span class="dot"></span><span>En línea</span></div>
         </div>
         <div class="topbar-right">
@@ -113,20 +113,78 @@
             <span class="month-label" id="month-label"></span>
             <button id="next-month" title="Mes siguiente">▶</button>
           </div>
+          <div class="help-wrap">
+            <button class="icon-btn" id="btn-tour-help" title="Ayuda y tutorial" aria-expanded="false">❓</button>
+            <div id="help-menu" class="help-menu hidden" role="menu">
+              <button type="button" class="help-menu-item" id="btn-help-context">
+                <span>🎯</span>
+                <span>
+                  <strong id="help-context-label">Guía de Inicio</strong>
+                  <small>Cómo funciona esta pantalla</small>
+                </span>
+              </button>
+              <button type="button" class="help-menu-item" id="btn-help-reset">
+                <span>🔄</span>
+                <span>
+                  <strong>Reiniciar guías de primera vez</strong>
+                  <small>Vuelve a activar las guías en cada pestaña</small>
+                </span>
+              </button>
+              <button type="button" class="help-menu-item" id="btn-help-toggle-auto">
+                <span id="help-auto-icon">🔕</span>
+                <span>
+                  <strong id="help-auto-label">Silenciar guías automáticas</strong>
+                  <small id="help-auto-sub">Solo abrirlas cuando toques ❓</small>
+                </span>
+              </button>
+            </div>
+          </div>
           <button class="icon-btn" id="btn-theme-mobile" title="Cambiar tema">☀️</button>
         </div>
       </header>
 
       <!-- VISTA: RESUMEN -->
       <section id="view-dashboard" class="view-section">
-        <div id="welcome-banner" class="welcome-banner hidden">
-          <div>
-            <strong style="font-size:0.95rem;">¡Bienvenido! Configura tus cuentas y bancos</strong>
-            <div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px;">
-              Elige tu banco (BCR, BN, BAC, Popular, etc.) y ajusta el saldo inicial para que todo cuadre al colón.
+        <div id="onboarding-checklist" class="card checklist-card hidden">
+          <div class="checklist-head">
+            <div>
+              <div class="card-title">Primeros pasos <span class="badge badge-green" id="chk-badge">0/3</span></div>
+              <div class="card-sub">Completa estos 3 pasos rápidos para dejar tu cuenta lista</div>
+            </div>
+            <button type="button" class="tour-skip-btn" id="btn-dismiss-checklist" title="Ocultar guía">Ocultar ✕</button>
+          </div>
+          <div class="progress-track" style="margin:10px 0 12px;">
+            <div class="progress-fill" id="chk-progress" style="width:0%;background:var(--primary);"></div>
+          </div>
+          <div class="checklist-items">
+            <button type="button" class="checklist-item" id="chk-step-bank">
+              <span class="chk-box"></span>
+              <span class="chk-info">
+                <strong>1. Configura tu banco y saldo inicial</strong>
+                <small>Elige tu banco (BCR, BN, BAC, Popular...) y cuánto tienes hoy</small>
+              </span>
+              <span class="chk-go">→</span>
+            </button>
+            <button type="button" class="checklist-item" id="chk-step-tx">
+              <span class="chk-box"></span>
+              <span class="chk-info">
+                <strong>2. Registra tu primer movimiento</strong>
+                <small>Prueba anotando un gasto o ingreso real en 5 segundos</small>
+              </span>
+              <span class="chk-go">→</span>
+            </button>
+            <div class="checklist-row-wrap">
+              <button type="button" class="checklist-item" id="chk-step-env" style="flex:1;">
+                <span class="chk-box"></span>
+                <span class="chk-info">
+                  <strong>3. Crea tu primer sobre de apartado</strong>
+                  <small>Separa plata para gastos fijos, ahorros o emergencias</small>
+                </span>
+                <span class="chk-go">→</span>
+              </button>
+              <button type="button" class="tour-skip-btn" id="btn-skip-env-step" title="Marcar como omitido">No uso sobres</button>
             </div>
           </div>
-          <button class="btn btn-primary btn-sm" id="btn-go-accounts">Ir a Cuentas</button>
         </div>
 
         <div class="grid-4">
@@ -135,7 +193,7 @@
             <div class="kpi-value" id="kpi-total">₡0</div>
             <div class="kpi-sub" id="kpi-total-sub">Cuentas + Sobres</div>
           </div>
-          <div class="card">
+          <div class="card" id="kpi-free-card">
             <div class="kpi-label"><span>Disponible libre</span><span>✨</span></div>
             <div class="kpi-value text-green" id="kpi-free">₡0</div>
             <div class="kpi-sub" id="kpi-free-sub">En sobres: ₡0</div>
@@ -306,16 +364,27 @@
             <button class="btn btn-secondary btn-sm" id="btn-import-json">📂 Importar respaldo JSON</button>
             <input type="file" id="input-import-json" accept=".json" class="hidden" />
             <button class="btn btn-secondary btn-sm" id="btn-export-csv-all">📊 Exportar todo a CSV</button>
+            <button class="btn btn-secondary btn-sm" id="btn-tour-settings">🎓 Ver tutorial</button>
             <button class="btn btn-secondary btn-sm" id="btn-seed-demo">🧪 Cargar ejemplos de prueba</button>
             <button class="btn btn-danger btn-sm" id="btn-logout-settings">🚪 Cerrar sesión</button>
           </div>
         </div>
+
+        <div class="card danger-zone" style="margin-top:16px;">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <div class="card-title text-red">Eliminación de cuenta</div>
+              <div class="card-sub">Elimina tu cuenta y todos tus datos de forma irreversible</div>
+            </div>
+          </div>
+          <button class="btn btn-danger btn-sm" id="btn-open-delete-account">🗑️ Eliminar mi cuenta</button>
+        </div>
+
       </section>
     </main>
-
     <!-- Botón Flotante (visible solo en móvil) -->
     <button class="fab" id="fab-add" title="Registrar movimiento" aria-label="Registrar movimiento">＋</button>
-
+    
     <!-- Barra de Navegación Móvil -->
     <nav class="bottom-nav">
       <button class="bnav-item active" data-view="dashboard"><span class="bi">📊</span><span>Inicio</span></button>
@@ -611,6 +680,60 @@
         </div>
         <button type="submit" class="btn btn-primary btn-block">Guardar límite</button>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Eliminar Cuenta Permanentemente -->
+  <div id="modal-delete-account" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-head">
+        <h3 class="text-red">Eliminar cuenta permanentemente</h3>
+        <button class="icon-btn" data-close="modal-delete-account">✕</button>
+      </div>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:14px;">
+        Esta acción borrará <b>todos tus movimientos, cuentas, categorías, gastos fijos, sobres y tu usuario</b>. No se puede deshacer. Si quieres conservar una copia, exporta primero tu respaldo JSON.
+      </p>
+      <div id="del-acc-error" class="auth-error hidden"></div>
+      <form id="form-delete-account">
+        <div class="form-group">
+          <label for="del-acc-pass">Confirma tu contraseña actual</label>
+          <input id="del-acc-pass" type="password" required placeholder="Tu contraseña" autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="del-acc-confirm">Escribe <b>ELIMINAR</b> para confirmar</label>
+          <input id="del-acc-confirm" type="text" required placeholder="ELIMINAR" autocomplete="off" />
+        </div>
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button type="button" class="btn btn-secondary" data-close="modal-delete-account" style="flex:1;">Cancelar</button>
+          <button type="submit" class="btn btn-danger" id="btn-confirm-delete-account" style="flex:1;">Eliminar todo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <!-- TUTORIAL INTERACTIVO (BURBUJAS) -->
+  <div id="tour-layer" class="hidden" aria-live="polite">
+    <div id="tour-backdrop"></div>
+    <div id="tour-spotlight"></div>
+    <div id="tour-bubble" role="dialog" aria-modal="true">
+      <div id="tour-arrow" class="hidden"></div>
+      <div class="tour-head">
+        <span class="badge badge-green" id="tour-step-badge">Paso 1 de 9</span>
+        <button type="button" class="tour-skip-btn" id="tour-skip">Cerrar ✕</button>
+      </div>
+      <h4 id="tour-title"></h4>
+      <p id="tour-text"></p>
+      <div class="tour-dots" id="tour-dots"></div>
+      <div class="tour-actions" id="tour-nav-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="tour-prev">← Anterior</button>
+        <button type="button" class="btn btn-primary btn-sm" id="tour-next">Siguiente →</button>
+      </div>
+      <div class="tour-actions hidden" id="tour-final-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="tour-finish-stay">Quedarme en Inicio</button>
+        <button type="button" class="btn btn-primary btn-sm" id="tour-finish-explore">Explorar Sobres →</button>
+      </div>
+      <div class="tour-foot-row" id="tour-mute-wrap">
+        <button type="button" class="tour-mute-link" id="tour-mute-all">No mostrar guías automáticas</button>
+      </div>
     </div>
   </div>
 

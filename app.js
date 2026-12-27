@@ -19,7 +19,10 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
-  signOut
+  signOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  deleteUser
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {
   initializeFirestore,
@@ -27,11 +30,11 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   collection,
-  doc,
+  setDoc,
   addDoc,
   updateDoc,
   deleteDoc,
-  getDoc,
+  getDocs,
   onSnapshot,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -152,6 +155,7 @@ const state = {
   transactions: [],
   fixedExpenses: [],
   envelopes: [], // Guardado en la colección 'goals' para 100% compatibilidad
+  profile: {},
   unsubs: [],
   txFormType: 'expense',
   txSelectedAcc: '',
@@ -352,7 +356,7 @@ function detachListeners() {
 async function ensureStarterData(uid) {
   const profileRef = doc(db, 'users', uid, 'meta', 'profile');
   const snap = await getDoc(profileRef);
-  if (snap.exists()) return;
+  if (snap.exists()) return snap.data() || {};
   const batch = writeBatch(db);
   DEFAULT_ACCOUNTS.forEach((a) => {
     batch.set(doc(db, 'users', uid, 'accounts', a.id), {
@@ -364,8 +368,10 @@ async function ensureStarterData(uid) {
       name: c.name, type: c.type, icon: c.icon, color: c.color, budget: c.budget
     });
   });
-  batch.set(profileRef, { initialized: true, currency: 'CRC', createdAt: Date.now() });
+  const starterProfile = { initialized: true, currency: 'CRC', tourCompleted: false, checklistDismissed: false, createdAt: Date.now() };
+  batch.set(profileRef, starterProfile);
   await batch.commit();
+  return starterProfile;
 }
 
 function attachListeners() {
@@ -418,19 +424,23 @@ onAuthStateChanged(auth, async (user) => {
   $('auth-screen').classList.add('hidden');
   $('app-shell').classList.remove('hidden');
   updateSyncUI(navigator.onLine ? 'online' : 'offline');
+  let shouldShowTour = false;
   try {
-    await ensureStarterData(user.uid);
+    state.profile = await ensureStarterData(user.uid);
   } catch (err) {
     console.error(err);
+    state.profile = {};
   }
   attachListeners();
+  updateNavTourBadges();
+  maybeAutoStartTour(state.view || 'dashboard', 550);
 });
 
 /* --------------------------------------------------------------------------
    6. CÁLCULOS FINANCIEROS Y NAVEGACIÓN
    -------------------------------------------------------------------------- */
 const VIEW_TITLES = {
-  dashboard: 'Resumen',
+  dashboard: 'Inicio',
   transactions: 'Movimientos',
   budgets: 'Presupuestos',
   fixed: 'Gastos Fijos',
@@ -439,18 +449,19 @@ const VIEW_TITLES = {
 };
 
 function setView(view) {
+  if (tourActive) closeTour();
   state.view = view;
-  $('view-title').textContent = VIEW_TITLES[view] || 'Resumen';
+  $('view-title').textContent = VIEW_TITLES[view] || 'Home';
   document.querySelectorAll('.view-section').forEach((s) => s.classList.add('hidden'));
   $('view-' + view).classList.remove('hidden');
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('month-picker').classList.toggle('hidden', view === 'accounts' || view === 'envelopes');
   renderAll();
   window.scrollTo({ top: 0, behavior: 'instant' });
+  maybeAutoStartTour(view);
 }
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.goto)));
-$('btn-go-accounts').addEventListener('click', () => setView('accounts'));
 
 function updateMonthLabel() { $('month-label').textContent = formatMonthLabel(state.month); }
 updateMonthLabel();
@@ -541,8 +552,7 @@ function renderDashboard() {
   const mExp = monthTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
   const mNet = mInc - mExp;
 
-  const isFresh = state.transactions.length === 0 && state.accounts.every((a) => Number(a.initialBalance || 0) === 0);
-  $('welcome-banner').classList.toggle('hidden', !isFresh);
+  renderOnboardingChecklist();
 
   $('kpi-total').textContent = fmtCRC(totalBalance);
   $('kpi-total-sub').textContent = `Cuentas ${fmtCRC(freeBalance)} + Sobres ${fmtCRC(totalEnvelopes)}`;
@@ -1212,6 +1222,7 @@ $('form-acc').addEventListener('submit', async (e) => {
   try {
     if (id) await updateDoc(userDoc('accounts', id), payload);
     else { payload.order = state.accounts.length + 1; await addDoc(userCol('accounts'), payload); }
+    saveProfileFlags({ accountEdited: true });
     toast('Cuenta guardada');
   } catch (err) { toast('Error al guardar cuenta', true); }
 });
@@ -1563,4 +1574,546 @@ $('btn-seed-demo').addEventListener('click', async () => {
   await batch.commit();
   toast('Datos de prueba cargados');
   setView('dashboard');
+});
+
+/* --------------------------------------------------------------------------
+   10. TUTORIAL PROGRESIVO POR PESTAÑA, MENÚ ❓, CHECKLIST Y ELIMINACIÓN DE CUENTA
+   -------------------------------------------------------------------------- */
+const SECTION_TOURS = {
+  dashboard: [
+    {
+      target: null,
+      title: '¡Bienvenido a tu Inicio! 🏠',
+      text: 'Aquí ves el pulso real de tus colones en tiempo real entre celular y computadora. Te muestro lo esencial de esta pantalla en 3 burbujas.'
+    },
+    {
+      target: '#kpi-free-card',
+      title: 'Disponible libre vs. Saldo total',
+      text: 'Saldo total suma todo tu dinero (cuentas + sobres). Disponible libre es exactamente lo que tienes en tus bancos y efectivo listo para gastar hoy sin tocar apartados.'
+    },
+    {
+      target: () => (window.innerWidth <= 820 ? '#fab-add' : '#btn-new-desktop'),
+      title: 'Registra en 5 segundos',
+      text: 'Usa este botón para anotar Gastos, Ingresos o Transferencias entre tus cuentas (como sacar efectivo del cajero).'
+    },
+    {
+      target: () => (window.innerWidth <= 820 ? '.bottom-nav' : '.sidebar nav'),
+      isHomeInvite: true,
+      title: 'Explora las demás pestañas a tu ritmo ✨',
+      text: 'Cada sección con un puntito verde (Sobres, Presupuestos, Gastos Fijos, Movimientos y Cuentas) te recibirá con su propia guía corta la primera vez que entres.'
+    }
+  ],
+  envelopes: [
+    {
+      target: '#btn-add-envelope',
+      title: 'Sobres reales, igual que en el banco ✉️',
+      text: 'Crea sobres para Gastos fijos, Ahorro o Emergencias. La meta objetivo es opcional: si es solo un guardadito, déjala en blanco.'
+    },
+    {
+      target: '#envelopes-list',
+      title: 'Flujo real con tu cuenta bancaria',
+      text: 'Con "＋ Cargar" apartas plata desde tu cuenta hacia el sobre, y con "－ Descargar" la devuelves a tu cuenta antes de pagar. Todo queda registrado en Movimientos.'
+    }
+  ],
+  budgets: [
+    {
+      target: '#budget-total-bar',
+      title: 'Control de límites mensuales 🎯',
+      text: 'Aquí ves el avance global de tu mes frente a la suma de los topes que hayas definido. Las barras cambian de color si te acercas o te pasas.'
+    },
+    {
+      target: () => (document.querySelector('#budgets-list .budget-row') ? '#budgets-list .budget-row' : '#budgets-list'),
+      title: 'Define tus topes tocando cada categoría',
+      text: 'Toca cualquier categoría de la lista para ponerle un límite mensual en colones (deja 0 si no quieres tope en esa categoría).'
+    }
+  ],
+  fixed: [
+    {
+      target: '#btn-add-fixed',
+      title: 'Tus pagos mensuales sin repetir datos 🔁',
+      text: 'Agrega aquí alquiler, internet, celular o suscripciones con su monto aproximado, día del mes y cuenta habitual.'
+    },
+    {
+      target: '#fixed-list',
+      title: 'Márcalos como pagados en 1 clic',
+      text: 'Cada mes aparecen como "Pendiente". Al tocar "Pagar ahora", confirmas el monto real y el gasto se anota solo en tus Movimientos.'
+    }
+  ],
+  transactions: [
+    {
+      target: '.filters-bar',
+      title: 'Historial completo y exportación 🧾',
+      text: 'Busca por comercio o detalle, filtra por gastos, ingresos, transferencias o movimientos de sobres, y exporta el mes a Excel (CSV) en 1 clic.'
+    },
+    {
+      target: '#tx-list-container',
+      title: 'Edita o corrige al instante',
+      text: 'Si te equivocaste en un monto, cuenta o fecha, solo toca cualquier movimiento de la lista para modificarlo o eliminarlo.'
+    }
+  ],
+  accounts: [
+    {
+      target: '#btn-add-account',
+      title: 'Tus bancos de Costa Rica y efectivo ⚙️',
+      text: 'Configura tus cuentas (BCR, BN, BAC, Popular, Davivienda, Wink, etc.) con su saldo inicial. Más abajo también personalizas tus categorías.'
+    },
+    {
+      target: '#btn-export-json',
+      title: 'Respaldos y control total',
+      text: 'Descarga respaldos JSON o Excel CSV cuando quieras, reinicia las guías de bienvenida o gestiona tu cuenta desde esta sección.'
+    }
+  ]
+};
+
+let tourSteps = [];
+let tourIndex = 0;
+let tourActive = false;
+let tourIsAuto = false;
+let tourPendingTimer = null;
+
+function localTourKey(uid) { return `cg_tours_${uid}`; }
+
+function readLocalTourCache(uid) {
+  try {
+    return JSON.parse(localStorage.getItem(localTourKey(uid)) || '{}');
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeLocalTourCache(uid, patch) {
+  try {
+    const prev = readLocalTourCache(uid);
+    const next = {
+      ...prev,
+      ...patch,
+      seenTours: { ...(prev.seenTours || {}), ...(patch.seenTours || {}) }
+    };
+    localStorage.setItem(localTourKey(uid), JSON.stringify(next));
+  } catch (_) {}
+}
+
+function getMergedTourState() {
+  const uid = state.user?.uid;
+  const local = uid ? readLocalTourCache(uid) : {};
+  const remote = state.profile || {};
+  const seen = { ...(remote.seenTours || {}), ...(local.seenTours || {}) };
+  if (remote.tourCompleted && Object.keys(seen).length === 0) {
+    seen.dashboard = true;
+  }
+  const muted = Boolean(remote.toursMuted || local.toursMuted);
+  return { seen, muted };
+}
+
+function markTourSeen(view) {
+  if (!state.user || !view) return;
+  const uid = state.user.uid;
+  const prevSeen = { ...(state.profile?.seenTours || {}) };
+  prevSeen[view] = true;
+  state.profile = { ...state.profile, tourCompleted: true, seenTours: prevSeen };
+  writeLocalTourCache(uid, { seenTours: { [view]: true } });
+  updateNavTourBadges();
+  setDoc(doc(db, 'users', uid, 'meta', 'profile'), {
+    tourCompleted: true,
+    seenTours: { [view]: true }
+  }, { merge: true }).catch((err) => console.error(err));
+}
+
+function setToursMuted(muted) {
+  if (!state.user) return;
+  const uid = state.user.uid;
+  state.profile = { ...state.profile, toursMuted: muted, tourCompleted: true };
+  writeLocalTourCache(uid, { toursMuted: muted });
+  updateNavTourBadges();
+  setDoc(doc(db, 'users', uid, 'meta', 'profile'), {
+    toursMuted: muted,
+    tourCompleted: true
+  }, { merge: true }).catch((err) => console.error(err));
+}
+
+async function resetAllTours() {
+  if (!state.user) return;
+  const uid = state.user.uid;
+  state.profile = { ...state.profile, toursMuted: false, tourCompleted: false, seenTours: {} };
+  try { localStorage.removeItem(localTourKey(uid)); } catch (_) {}
+  updateNavTourBadges();
+  const profileRef = doc(db, 'users', uid, 'meta', 'profile');
+  try {
+    await updateDoc(profileRef, { toursMuted: false, tourCompleted: false, seenTours: {} });
+  } catch (_) {
+    await setDoc(profileRef, { toursMuted: false, tourCompleted: false, seenTours: {} }, { merge: true }).catch(() => {});
+  }
+}
+
+function updateNavTourBadges() {
+  if (!state.user) return;
+  const { seen, muted } = getMergedTourState();
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    const v = btn.dataset.view;
+    const isUnseen = !muted && v !== 'dashboard' && !seen[v];
+    btn.classList.toggle('tour-unseen', isUnseen);
+  });
+}
+
+function maybeAutoStartTour(view, delay = 340) {
+  if (!state.user || !SECTION_TOURS[view]) return;
+  if (tourPendingTimer) { clearTimeout(tourPendingTimer); tourPendingTimer = null; }
+  const { seen, muted } = getMergedTourState();
+  if (muted || seen[view]) return;
+
+  tourPendingTimer = setTimeout(() => {
+    tourPendingTimer = null;
+    if (!state.user || state.view !== view || tourActive) return;
+    const latest = getMergedTourState();
+    if (latest.muted || latest.seen[view]) return;
+    markTourSeen(view);
+    startTourForView(view, { isAuto: true });
+  }, delay);
+}
+
+function resolveTourTarget(step) {
+  if (!step.target) return null;
+  const sel = typeof step.target === 'function' ? step.target() : step.target;
+  const el = sel ? document.querySelector(sel) : null;
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  return (rect.width > 0 && rect.height > 0) ? el : null;
+}
+
+function positionTourStep() {
+  if (!tourActive || !tourSteps[tourIndex]) return;
+  const step = tourSteps[tourIndex];
+  const spot = $('tour-spotlight');
+  const backdrop = $('tour-backdrop');
+  const bubble = $('tour-bubble');
+  const arrow = $('tour-arrow');
+  const targetEl = resolveTourTarget(step);
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 12;
+
+  if (!targetEl) {
+    spot.classList.add('hidden');
+    arrow.classList.add('hidden');
+    backdrop.classList.remove('has-spot');
+    bubble.style.left = Math.max(margin, (vw - bubble.offsetWidth) / 2) + 'px';
+    bubble.style.top = Math.max(margin, (vh - bubble.offsetHeight) / 2) + 'px';
+    return;
+  }
+
+  const rect = targetEl.getBoundingClientRect();
+  const pad = 6;
+  const sTop = Math.max(4, rect.top - pad);
+  const sLeft = Math.max(4, rect.left - pad);
+  const sWidth = Math.min(vw - 8, rect.width + pad * 2);
+  const sHeight = Math.min(vh - 8, rect.height + pad * 2);
+
+  spot.classList.remove('hidden');
+  backdrop.classList.add('has-spot');
+  spot.style.top = sTop + 'px';
+  spot.style.left = sLeft + 'px';
+  spot.style.width = sWidth + 'px';
+  spot.style.height = sHeight + 'px';
+
+  const bW = bubble.offsetWidth || 330;
+  const bH = bubble.offsetHeight || 210;
+  const spaceRight = vw - (sLeft + sWidth);
+  const spaceBelow = vh - (sTop + sHeight);
+  const spaceAbove = sTop;
+
+  let bTop;
+  let bLeft;
+  let arrowDir = null;
+
+  if (sHeight > vh * 0.45 && spaceRight >= bW + 24) {
+    bLeft = sLeft + sWidth + 16;
+    bTop = Math.max(margin, Math.min(vh - bH - margin, sTop + 28));
+  } else {
+    if (spaceBelow >= bH + 22) {
+      bTop = sTop + sHeight + 14;
+      arrowDir = 'top';
+    } else if (spaceAbove >= bH + 22) {
+      bTop = sTop - bH - 14;
+      arrowDir = 'bottom';
+    } else {
+      bTop = Math.max(margin, Math.min(vh - bH - margin, (vh - bH) / 2));
+    }
+    const targetCenterX = sLeft + sWidth / 2;
+    bLeft = Math.max(margin, Math.min(vw - bW - margin, targetCenterX - bW / 2));
+    if (arrowDir) {
+      const arrowLeft = Math.max(22, Math.min(bW - 22, targetCenterX - bLeft));
+      arrow.className = arrowDir === 'top' ? 'arrow-top' : 'arrow-bottom';
+      arrow.style.left = arrowLeft + 'px';
+    }
+  }
+
+  if (!arrowDir) arrow.className = 'hidden';
+  bubble.style.top = bTop + 'px';
+  bubble.style.left = bLeft + 'px';
+}
+
+function renderTourStep() {
+  const step = tourSteps[tourIndex];
+  if (!step) return;
+
+  const viewLabel = VIEW_TITLES[state.view] || 'Home';
+  $('tour-step-badge').textContent = `${viewLabel} · ${tourIndex + 1}/${tourSteps.length}`;
+  $('tour-title').textContent = step.title;
+  $('tour-text').textContent = step.text;
+
+  const isInvite = Boolean(step.isHomeInvite);
+  $('tour-nav-actions').classList.toggle('hidden', isInvite);
+  $('tour-final-actions').classList.toggle('hidden', !isInvite);
+  $('tour-mute-wrap').classList.toggle('hidden', !tourIsAuto);
+  $('tour-prev').classList.toggle('hidden', tourIndex === 0);
+  $('tour-next').textContent = tourIndex === tourSteps.length - 1 ? '¡Entendido!' : 'Siguiente →';
+
+  $('tour-dots').innerHTML = tourSteps.map((_, i) =>
+    `<button type="button" class="tour-dot ${i === tourIndex ? 'active' : ''}" data-tour-goto="${i}" aria-label="Ir al paso ${i + 1}"></button>`
+  ).join('');
+  $('tour-dots').querySelectorAll('[data-tour-goto]').forEach((dot) => {
+    dot.addEventListener('click', () => {
+      tourIndex = Number(dot.dataset.tourGoto);
+      renderTourStep();
+    });
+  });
+
+  const bubble = $('tour-bubble');
+  bubble.classList.remove('pop');
+  void bubble.offsetWidth;
+  bubble.classList.add('pop');
+
+  const targetEl = resolveTourTarget(step);
+  positionTourStep();
+  if (targetEl) {
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(positionTourStep, 260);
+  }
+}
+
+function startTourForView(view, { isAuto = false } = {}) {
+  const steps = SECTION_TOURS[view];
+  if (!state.user || !steps || !steps.length) return;
+  closeHelpMenu();
+  tourSteps = steps;
+  tourIndex = 0;
+  tourActive = true;
+  tourIsAuto = isAuto;
+  $('tour-layer').classList.remove('hidden');
+  renderTourStep();
+}
+
+function closeTour() {
+  if (!tourActive) return;
+  tourActive = false;
+  $('tour-layer').classList.add('hidden');
+}
+
+$('tour-next').addEventListener('click', () => {
+  if (tourIndex < tourSteps.length - 1) { tourIndex++; renderTourStep(); }
+  else closeTour();
+});
+$('tour-prev').addEventListener('click', () => {
+  if (tourIndex > 0) { tourIndex--; renderTourStep(); }
+});
+$('tour-skip').addEventListener('click', closeTour);
+$('tour-finish-stay').addEventListener('click', closeTour);
+$('tour-finish-explore').addEventListener('click', () => {
+  closeTour();
+  setView('envelopes');
+});
+$('tour-mute-all').addEventListener('click', () => {
+  setToursMuted(true);
+  closeTour();
+  toast('Guías automáticas desactivadas. Siempre puedes abrirlas en ❓');
+});
+
+window.addEventListener('resize', () => { if (tourActive) positionTourStep(); });
+window.addEventListener('scroll', () => { if (tourActive) positionTourStep(); }, true);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeHelpMenu();
+    if (tourActive) closeTour();
+  } else if (tourActive && e.key === 'ArrowRight') {
+    if (tourIndex < tourSteps.length - 1) { tourIndex++; renderTourStep(); }
+    else closeTour();
+  } else if (tourActive && e.key === 'ArrowLeft') {
+    if (tourIndex > 0) { tourIndex--; renderTourStep(); }
+  }
+});
+
+// MENÚ INTELIGENTE DEL BOTÓN ❓
+function closeHelpMenu() {
+  $('help-menu').classList.add('hidden');
+  $('btn-tour-help').setAttribute('aria-expanded', 'false');
+}
+
+$('btn-tour-help').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = $('help-menu');
+  const isOpen = !menu.classList.contains('hidden');
+  if (isOpen) {
+    closeHelpMenu();
+  } else {
+    const { muted } = getMergedTourState();
+    $('help-context-label').textContent = `Guía de ${VIEW_TITLES[state.view] || 'Home'}`;
+    $('help-auto-icon').textContent = muted ? '🔔' : '🔕';
+    $('help-auto-label').textContent = muted ? 'Activar guías automáticas' : 'Silenciar guías automáticas';
+    $('help-auto-sub').textContent = muted ? 'Mostrar al entrar por primera vez a una pestaña' : 'Solo abrirlas cuando toques ❓';
+    menu.classList.remove('hidden');
+    $('btn-tour-help').setAttribute('aria-expanded', 'true');
+  }
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.help-wrap')) closeHelpMenu();
+});
+$('btn-help-context').addEventListener('click', () => {
+  startTourForView(state.view, { isAuto: false });
+});
+$('btn-help-reset').addEventListener('click', async () => {
+  closeHelpMenu();
+  await resetAllTours();
+  toast('Guías reiniciadas: te iremos guiando en cada pestaña');
+  if (state.view !== 'dashboard') setView('dashboard');
+  else maybeAutoStartTour('dashboard', 250);
+});
+$('btn-help-toggle-auto').addEventListener('click', () => {
+  const { muted } = getMergedTourState();
+  setToursMuted(!muted);
+  closeHelpMenu();
+  toast(!muted ? 'Guías automáticas silenciadas' : 'Guías automáticas activadas');
+});
+$('btn-tour-settings').addEventListener('click', async () => {
+  await resetAllTours();
+  toast('Guías reiniciadas desde Home');
+  setView('dashboard');
+});
+
+// CHECKLIST DE PRIMEROS PASOS (0/3)
+async function saveProfileFlags(flags) {
+  state.profile = { ...state.profile, ...flags };
+  if (!state.user) return;
+  try {
+    await setDoc(doc(db, 'users', state.user.uid, 'meta', 'profile'), flags, { merge: true });
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderOnboardingChecklist() {
+  const card = $('onboarding-checklist');
+  if (!card) return;
+  const p = state.profile || {};
+  const stepBank = Boolean(p.accountEdited) || state.accounts.some((a) => Number(a.initialBalance || 0) !== 0) || state.accounts.length > 2;
+  const stepTx = state.transactions.length > 0;
+  const stepEnv = state.envelopes.length > 0 || Boolean(p.skipEnvelopes);
+  const doneCount = [stepBank, stepTx, stepEnv].filter(Boolean).length;
+
+  if (p.checklistDismissed || doneCount === 3) {
+    card.classList.add('hidden');
+    if (doneCount === 3 && !p.checklistDismissed) {
+      saveProfileFlags({ checklistDismissed: true });
+    }
+    return;
+  }
+
+  card.classList.remove('hidden');
+  $('chk-badge').textContent = `${doneCount}/3`;
+  $('chk-progress').style.width = `${Math.round((doneCount / 3) * 100)}%`;
+  $('chk-step-bank').classList.toggle('done', stepBank);
+  $('chk-step-tx').classList.toggle('done', stepTx);
+  $('chk-step-env').classList.toggle('done', stepEnv);
+  $('btn-skip-env-step').classList.toggle('hidden', stepEnv);
+}
+
+$('chk-step-bank').addEventListener('click', () => {
+  setView('accounts');
+  if (state.accounts[0]) setTimeout(() => openAccModal(state.accounts[0].id), 100);
+});
+$('chk-step-tx').addEventListener('click', () => openTxModal());
+$('chk-step-env').addEventListener('click', () => {
+  setView('envelopes');
+  setTimeout(() => openEnvelopeModal(), 100);
+});
+$('btn-skip-env-step').addEventListener('click', async () => {
+  await saveProfileFlags({ skipEnvelopes: true });
+  renderOnboardingChecklist();
+  toast('Paso de sobres omitido');
+});
+$('btn-dismiss-checklist').addEventListener('click', async () => {
+  await saveProfileFlags({ checklistDismissed: true });
+  renderOnboardingChecklist();
+});
+
+// ELIMINAR CUENTA PERMANENTEMENTE (FIRESTORE + AUTH)
+$('btn-open-delete-account').addEventListener('click', () => {
+  $('del-acc-pass').value = '';
+  $('del-acc-confirm').value = '';
+  $('del-acc-error').classList.add('hidden');
+  openModal('modal-delete-account');
+});
+
+async function deleteCollectionDocs(uid, colName) {
+  const snap = await getDocs(collection(db, 'users', uid, colName));
+  if (snap.empty) return;
+  let batch = writeBatch(db);
+  let ops = 0;
+  for (const d of snap.docs) {
+    batch.delete(d.ref);
+    ops++;
+    if (ops >= 400) {
+      await batch.commit();
+      batch = writeBatch(db);
+      ops = 0;
+    }
+  }
+  if (ops > 0) await batch.commit();
+}
+
+$('form-delete-account').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const pass = $('del-acc-pass').value;
+  const confirmTxt = $('del-acc-confirm').value.trim().toUpperCase();
+  const errBox = $('del-acc-error');
+  const submitBtn = $('btn-confirm-delete-account');
+  errBox.classList.add('hidden');
+
+  if (confirmTxt !== 'ELIMINAR') {
+    errBox.textContent = 'Debes escribir exactamente la palabra ELIMINAR para continuar.';
+    errBox.classList.remove('hidden');
+    return;
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Eliminando...';
+
+  try {
+    const cred = EmailAuthProvider.credential(user.email, pass);
+    await reauthenticateWithCredential(user, cred);
+
+    detachListeners();
+    const cols = ['transactions', 'accounts', 'categories', 'fixedExpenses', 'goals', 'meta'];
+    for (const c of cols) {
+      await deleteCollectionDocs(user.uid, c);
+    }
+
+    await deleteUser(user);
+
+    closeModal('modal-delete-account');
+    $('auth-info').textContent = 'Tu cuenta y todos tus datos fueron eliminados permanentemente.';
+    $('auth-info').classList.remove('hidden');
+    toast('Cuenta eliminada por completo');
+  } catch (err) {
+    console.error(err);
+    errBox.textContent = friendlyAuthError(err.code);
+    errBox.classList.remove('hidden');
+    if (auth.currentUser && state.unsubs.length === 0) attachListeners();
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Eliminar todo';
+  }
 });
