@@ -30,6 +30,8 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   collection,
+  doc,
+  getDoc,
   setDoc,
   addDoc,
   updateDoc,
@@ -413,6 +415,9 @@ onAuthStateChanged(auth, async (user) => {
   $('splash').classList.add('hidden');
   if (!user) {
     state.user = null;
+    state.profile = {};
+    if (tourPendingTimer) { clearTimeout(tourPendingTimer); tourPendingTimer = null; }
+    closeTour();
     detachListeners();
     $('app-shell').classList.add('hidden');
     $('auth-screen').classList.remove('hidden');
@@ -424,7 +429,6 @@ onAuthStateChanged(auth, async (user) => {
   $('auth-screen').classList.add('hidden');
   $('app-shell').classList.remove('hidden');
   updateSyncUI(navigator.onLine ? 'online' : 'offline');
-  let shouldShowTour = false;
   try {
     state.profile = await ensureStarterData(user.uid);
   } catch (err) {
@@ -433,7 +437,7 @@ onAuthStateChanged(auth, async (user) => {
   }
   attachListeners();
   updateNavTourBadges();
-  maybeAutoStartTour(state.view || 'dashboard', 550);
+  setView('dashboard');
 });
 
 /* --------------------------------------------------------------------------
@@ -1764,10 +1768,11 @@ function maybeAutoStartTour(view, delay = 340) {
   tourPendingTimer = setTimeout(() => {
     tourPendingTimer = null;
     if (!state.user || state.view !== view || tourActive) return;
+    if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
     const latest = getMergedTourState();
     if (latest.muted || latest.seen[view]) return;
-    markTourSeen(view);
     startTourForView(view, { isAuto: true });
+    markTourSeen(view);
   }, delay);
 }
 
