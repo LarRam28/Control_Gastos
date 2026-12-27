@@ -1,2 +1,2 @@
 # Control_Gastos
-Intento 1 de hacer una app de control de gastos XD
+Pequeña aplicación en proceso para llevar un control de gastos
