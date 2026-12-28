@@ -661,3 +661,55 @@ input:focus, select:focus, textarea:focus {
   padding: 2px 6px; border-radius: 6px;
 }
 .tour-mute-link:hover { color: var(--text); text-decoration: underline; }
+/* Formato escaneable dentro de las burbujas y modal de guía rápida */
+#tour-bubble {
+  width: min(370px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+#tour-text strong { color: var(--text); }
+.tour-list {
+  margin: 8px 0 2px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tour-list li { line-height: 1.45; }
+.tour-tip {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.guide-formula {
+  background: var(--primary-soft);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  text-align: center;
+  margin-bottom: 14px;
+}
+.guide-formula strong { color: var(--primary); }
+.guide-list { display: flex; flex-direction: column; gap: 10px; }
+.guide-item {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+.guide-item strong { display: block; font-size: 0.88rem; margin-bottom: 4px; }
+.guide-item p { font-size: 0.82rem; color: var(--text-muted); line-height: 1.48; }
+.guide-foot {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
+}

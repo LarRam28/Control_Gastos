@@ -123,6 +123,13 @@
                   <small>Cómo funciona esta pantalla</small>
                 </span>
               </button>
+              <button type="button" class="help-menu-item" id="btn-help-guide">
+                <span>📘</span>
+                <span>
+                  <strong>Cómo funcionan tus saldos</strong>
+                  <small>Ejemplos: SINPE, cajero, sobres y saldo inicial</small>
+                </span>
+              </button>
               <button type="button" class="help-menu-item" id="btn-help-reset">
                 <span>🔄</span>
                 <span>
@@ -710,6 +717,47 @@
       </form>
     </div>
   </div>
+  <!-- MODAL: Guía rápida de saldos y ejemplos -->
+  <div id="modal-guide" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-head">
+        <h3>📘 Cómo funcionan tus saldos</h3>
+        <button class="icon-btn" data-close="modal-guide">✕</button>
+      </div>
+
+      <div class="guide-formula">
+        <strong>Saldo total</strong> = <span>Disponible libre (cuentas)</span> + <span>Sobres</span>
+      </div>
+
+      <div class="guide-list">
+        <div class="guide-item">
+          <strong>💸 Pagaste con tarjeta, efectivo o SINPE Móvil</strong>
+          <p>Toca <b>＋ → Gasto</b>, elige el banco desde donde pagaste y la categoría. Resta de tu cuenta y suma al gasto del mes.</p>
+        </div>
+
+        <div class="guide-item">
+          <strong>🏧 Sacaste del cajero o pasaste plata entre tus bancos</strong>
+          <p>Toca <b>＋ → Transferencia</b> (ej. BCR → Efectivo). Mueve el saldo de una cuenta a otra <b>sin contarlo como gasto</b>.</p>
+        </div>
+
+        <div class="guide-item">
+          <strong>✉️ Apartaste plata en un Sobre y luego pagaste con ella</strong>
+          <p><b>1)</b> En <b>Sobres</b> toca <b>＋ Cargar</b> para apartarla (no es gasto). <b>2)</b> Cuando vayas a pagar, toca <b>－ Descargar</b> para devolverla a tu cuenta. <b>3)</b> Anota el <b>Gasto</b> real en <b>＋</b>.</p>
+        </div>
+
+        <div class="guide-item">
+          <strong>⚠️ Regla del Saldo inicial (para no duplicar plata)</strong>
+          <p>En tus cuentas pon solo lo que tienes <b>libre hoy</b> (fuera de sobres), o deja el sobre en <b>₡0</b> y luego usa <b>＋ Cargar</b>. El saldo inicial se configura una sola vez al empezar; los cambios diarios van con <b>＋</b>.</p>
+        </div>
+      </div>
+
+      <div class="guide-foot">
+        ☁️ <b>Funciona sin internet:</b> si anotas gastos offline, se sincronizan solos entre celular y computadora al volver la señal.
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" data-close="modal-guide" style="margin-top:14px;">¡Claro, entendido!</button>
+    </div>
+  </div>
   <!-- TUTORIAL INTERACTIVO (BURBUJAS) -->
   <div id="tour-layer" class="hidden" aria-live="polite">
     <div id="tour-backdrop"></div>
@@ -721,7 +769,7 @@
         <button type="button" class="tour-skip-btn" id="tour-skip">Cerrar ✕</button>
       </div>
       <h4 id="tour-title"></h4>
-      <p id="tour-text"></p>
+      <div id="tour-text"></div>
       <div class="tour-dots" id="tour-dots"></div>
       <div class="tour-actions" id="tour-nav-actions">
         <button type="button" class="btn btn-secondary btn-sm" id="tour-prev">← Anterior</button>

@@ -455,7 +455,7 @@ const VIEW_TITLES = {
 function setView(view) {
   if (tourActive) closeTour();
   state.view = view;
-  $('view-title').textContent = VIEW_TITLES[view] || 'Home';
+  $('view-title').textContent = VIEW_TITLES[view] || 'Inicio';
   document.querySelectorAll('.view-section').forEach((s) => s.classList.add('hidden'));
   $('view-' + view).classList.remove('hidden');
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
@@ -1588,83 +1588,178 @@ const SECTION_TOURS = {
     {
       target: null,
       title: '¡Bienvenido a tu Inicio! 🏠',
-      text: 'Aquí ves el pulso real de tus colones en tiempo real entre celular y computadora. Te muestro lo esencial de esta pantalla en 3 burbujas.'
+      html: `Aquí llevas el pulso real de tus colones entre celular y computadora.
+        <ul class="tour-list">
+          <li><strong>Funciona sin internet:</strong> si pierdes señal, anota tus gastos igual y se sincronizan solos al reconectar.</li>
+          <li>Te mostramos en <strong>5 puntos rápidos</strong> cómo funciona todo sin enredos.</li>
+        </ul>`
+    },
+    {
+      target: '#month-picker',
+      title: 'Selector de mes ◀ ▶',
+      html: `Cambia el mes que estás revisando:
+        <ul class="tour-list">
+          <li><strong>Cambia por mes:</strong> Ingresos/Gastos del mes, gráficos, Movimientos, Presupuestos y Gastos Fijos.</li>
+          <li><strong>Es saldo acumulado:</strong> Saldo total, Disponible libre y lo que tienes hoy en cada cuenta o sobre.</li>
+        </ul>`
     },
     {
       target: '#kpi-free-card',
       title: 'Disponible libre vs. Saldo total',
-      text: 'Saldo total suma todo tu dinero (cuentas + sobres). Disponible libre es exactamente lo que tienes en tus bancos y efectivo listo para gastar hoy sin tocar apartados.'
+      html: `<ul class="tour-list">
+          <li><strong>Saldo total:</strong> suma todo tu dinero (Cuentas + Sobres).</li>
+          <li><strong>Disponible libre:</strong> solo lo que tienes en tus bancos y efectivo listo para gastar hoy sin tocar sobres.</li>
+        </ul>
+        <div class="tour-tip">💡 Mover plata entre tus cuentas o hacia un sobre <strong>no</strong> cuenta como gasto del mes.</div>`
+    },
+    {
+      target: '#dash-accounts',
+      title: 'Tus bancos, sobres y recientes',
+      html: `Ves el saldo libre de cada banco y un acceso rápido al total apartado en <strong>Sobres</strong>.
+        <div class="tour-tip">✏️ Más abajo salen tus movimientos recientes: toca cualquiera si necesitas editarlo o borrarlo.</div>`
     },
     {
       target: () => (window.innerWidth <= 820 ? '#fab-add' : '#btn-new-desktop'),
-      title: 'Registra en 5 segundos',
-      text: 'Usa este botón para anotar Gastos, Ingresos o Transferencias entre tus cuentas (como sacar efectivo del cajero).'
+      title: 'Registra cualquier movimiento en 5 s',
+      html: `<ul class="tour-list">
+          <li><strong>Gasto:</strong> tarjeta, efectivo o <strong>SINPE Móvil</strong> (resta de esa cuenta).</li>
+          <li><strong>Ingreso:</strong> salario, pagos o reembolsos (suma a esa cuenta).</li>
+          <li><strong>Transferencia:</strong> sacar del cajero o pasar plata entre bancos (no suma a gastos).</li>
+        </ul>`
     },
     {
       target: () => (window.innerWidth <= 820 ? '.bottom-nav' : '.sidebar nav'),
       isHomeInvite: true,
       title: 'Explora las demás pestañas a tu ritmo ✨',
-      text: 'Cada sección con un puntito verde (Sobres, Presupuestos, Gastos Fijos, Movimientos y Cuentas) te recibirá con su propia guía corta la primera vez que entres.'
+      html: `Cada sección con <strong>puntito verde</strong> te recibirá con su propia guía la primera vez que entres.
+        <div class="tour-tip">📘 ¿Dudas con SINPE, sobres o saldo inicial? Abre <strong>❓ → Cómo funcionan tus saldos</strong> cuando quieras.</div>`
     }
   ],
   envelopes: [
     {
       target: '#btn-add-envelope',
       title: 'Sobres reales, igual que en el banco ✉️',
-      text: 'Crea sobres para Gastos fijos, Ahorro o Emergencias. La meta objetivo es opcional: si es solo un guardadito, déjala en blanco.'
+      html: `Crea sobres para Gastos fijos, Ahorro o Emergencias. La <strong>meta es opcional</strong>: si es solo un guardadito, déjala en blanco.
+        <div class="tour-tip">🏦 La <strong>cuenta vinculada</strong> solo se preselecciona para ahorrarte clics; siempre puedes mover plata desde otra cuenta.</div>`
+    },
+    {
+      target: '#btn-add-envelope',
+      title: '⚠️ Regla del saldo inicial (sin duplicar)',
+      html: `Para que tu Saldo total siempre cuadre:
+        <ul class="tour-list">
+          <li>Si esa plata ya está sumada en tu cuenta bancaria, crea el sobre en <strong>₡0</strong> y luego usa <strong>＋ Cargar</strong>.</li>
+          <li>Pon saldo inicial al sobre solo si ese monto <strong>NO</strong> lo incluiste en tu cuenta.</li>
+        </ul>`
     },
     {
       target: '#envelopes-list',
-      title: 'Flujo real con tu cuenta bancaria',
-      text: 'Con "＋ Cargar" apartas plata desde tu cuenta hacia el sobre, y con "－ Descargar" la devuelves a tu cuenta antes de pagar. Todo queda registrado en Movimientos.'
+      title: 'Cargar y descargar un sobre',
+      html: `<ul class="tour-list">
+          <li><strong>＋ Cargar:</strong> aparta plata desde tu cuenta al sobre (baja tu Disponible libre, <strong>no</strong> es gasto).</li>
+          <li><strong>－ Descargar:</strong> devuelve plata del sobre a tu cuenta (<strong>no</strong> es ingreso).</li>
+        </ul>
+        <div class="tour-tip">🧾 Cada carga o descarga queda anotada automáticamente en <strong>Movimientos</strong>.</div>`
+    },
+    {
+      target: '#envelopes-list',
+      title: '¿Cómo pagar algo usando un sobre?',
+      html: `Hazlo en <strong>2 pasos</strong> para que todo cuadre exacto:
+        <ul class="tour-list">
+          <li><strong>1.</strong> Toca <strong>－ Descargar</strong> aquí para regresar el monto a tu cuenta.</li>
+          <li><strong>2.</strong> Toca <strong>＋</strong> y anota el <strong>Gasto</strong> real desde esa cuenta.</li>
+        </ul>`
     }
   ],
   budgets: [
     {
       target: '#budget-total-bar',
-      title: 'Control de límites mensuales 🎯',
-      text: 'Aquí ves el avance global de tu mes frente a la suma de los topes que hayas definido. Las barras cambian de color si te acercas o te pasas.'
+      title: 'Semáforo de límites mensuales 🎯',
+      html: `Esta barra global suma <strong>solo</strong> las categorías con tope mayor a ₡0:
+        <ul class="tour-list">
+          <li>🟢 <strong>Verde:</strong> vas bien (menos del 75%).</li>
+          <li>🟡 <strong>Amarillo:</strong> alerta (75% a 99%).</li>
+          <li>🔴 <strong>Rojo:</strong> alcanzaste o pasaste el tope (100%+).</li>
+        </ul>`
     },
     {
       target: () => (document.querySelector('#budgets-list .budget-row') ? '#budgets-list .budget-row' : '#budgets-list'),
-      title: 'Define tus topes tocando cada categoría',
-      text: 'Toca cualquier categoría de la lista para ponerle un límite mensual en colones (deja 0 si no quieres tope en esa categoría).'
+      title: 'Toca una categoría para ponerle tope',
+      html: `Toca cualquier fila de la lista para definir su límite mensual en colones (deja <strong>0</strong> si no quieres tope en esa categoría).`
+    },
+    {
+      target: '#budgets-list',
+      title: 'Guía visual, sin bloqueos',
+      html: `Pasarte de un límite <strong>no bloquea</strong> nuevos gastos; es solo una alerta visual para decidir mejor. Los topes que definas se conservan para los meses siguientes.`
     }
   ],
   fixed: [
     {
       target: '#btn-add-fixed',
-      title: 'Tus pagos mensuales sin repetir datos 🔁',
-      text: 'Agrega aquí alquiler, internet, celular o suscripciones con su monto aproximado, día del mes y cuenta habitual.'
+      title: 'Tus pagos mensuales en un lugar 🔁',
+      html: `Agrega alquiler, internet, celular o suscripciones con su <strong>monto estimado</strong>, día del mes y cuenta habitual.`
     },
     {
       target: '#fixed-list',
-      title: 'Márcalos como pagados en 1 clic',
-      text: 'Cada mes aparecen como "Pendiente". Al tocar "Pagar ahora", confirmas el monto real y el gasto se anota solo en tus Movimientos.'
+      title: 'No se rebajan solos',
+      html: `Cada mes aparecen como <strong>Pendiente</strong> para recordártelos, pero <strong>nada se cobra en automático</strong> hasta que tú confirmes el pago.`
+    },
+    {
+      target: '#fixed-list',
+      title: 'Paga en 1 clic (incluso si el monto varía)',
+      html: `Al tocar <strong>✓ Pagar ahora</strong>, puedes editar el monto real de ese mes (ideal para luz o agua) y el gasto se guarda solo en <strong>Movimientos</strong>.
+        <div class="tour-tip">🔁 Si un pago es quincenal o lo repites en el mes, usa <strong>Registrar otro pago</strong>.</div>`
     }
   ],
   transactions: [
     {
       target: '.filters-bar',
-      title: 'Historial completo y exportación 🧾',
-      text: 'Busca por comercio o detalle, filtra por gastos, ingresos, transferencias o movimientos de sobres, y exporta el mes a Excel (CSV) en 1 clic.'
+      title: 'Busca, filtra y exporta a Excel 🧾',
+      html: `Filtra por comercio, tipo, banco o categoría y descarga el mes en <strong>CSV</strong> para Excel.
+        <div class="tour-tip">📅 Aquí ves solo el <strong>mes seleccionado arriba (◀ ▶)</strong>. Si buscas un registro antiguo, cambia de mes.</div>`
     },
     {
       target: '#tx-list-container',
-      title: 'Edita o corrige al instante',
-      text: 'Si te equivocaste en un monto, cuenta o fecha, solo toca cualquier movimiento de la lista para modificarlo o eliminarlo.'
+      title: 'Guía rápida de colores',
+      html: `<ul class="tour-list">
+          <li><strong class="text-red">- Rojo:</strong> gasto (resta de tu cuenta).</li>
+          <li><strong class="text-green">+ Verde:</strong> ingreso (suma a tu cuenta).</li>
+          <li><strong class="text-blue">🔄 Azul:</strong> transferencia entre cuentas o descarga de sobre.</li>
+          <li><strong class="text-purple">✉️ Morado:</strong> carga hacia un sobre.</li>
+        </ul>`
+    },
+    {
+      target: '#tx-list-container',
+      title: 'Edita o elimina con recálculo automático',
+      html: `Toca cualquier movimiento para corregir monto, cuenta o fecha. Si lo <strong>eliminas</strong> (incluidos los de sobres), todos tus saldos se ajustan solos al instante.`
     }
   ],
   accounts: [
     {
       target: '#btn-add-account',
       title: 'Tus bancos de Costa Rica y efectivo ⚙️',
-      text: 'Configura tus cuentas (BCR, BN, BAC, Popular, Davivienda, Wink, etc.) con su saldo inicial. Más abajo también personalizas tus categorías.'
+      html: `Agrega cuentas (BCR, BN, BAC, Popular, Davivienda, Wink, Efectivo, etc.) o toca <strong>Editar</strong> en cualquiera para personalizar su nombre, banco o color.`
+    },
+    {
+      target: '#accounts-manage-list',
+      title: 'Saldo inicial vs. Saldo actual',
+      html: `<ul class="tour-list">
+          <li><strong>Saldo inicial:</strong> es solo tu punto de partida (cuánto tenías <em>libre</em> al empezar a usar la app).</li>
+          <li><strong>No lo edites cada vez que gastas:</strong> registra tus compras con <strong>＋</strong> para que tu historial y gráficos funcionen bien.</li>
+        </ul>`
+    },
+    {
+      target: '#categories-manage-list',
+      title: 'Personaliza tus categorías',
+      html: `Toca cualquier etiqueta de <strong>Gastos</strong> o <strong>Ingresos</strong> para cambiarle ícono, color, nombre o tope mensual, o agrega las tuyas con <strong>＋ Nueva categoría</strong>.`
     },
     {
       target: '#btn-export-json',
-      title: 'Respaldos y control total',
-      text: 'Descarga respaldos JSON o Excel CSV cuando quieras, reinicia las guías de bienvenida o gestiona tu cuenta desde esta sección.'
+      title: 'Respaldos, pruebas y control total',
+      html: `<ul class="tour-list">
+          <li><strong>Respaldo JSON:</strong> copia completa de toda tu app que puedes volver a importar cuando quieras.</li>
+          <li><strong>Exportar CSV:</strong> todo tu historial en formato Excel.</li>
+          <li><strong>Ejemplos de prueba:</strong> agrega datos ficticios si quieres ver los gráficos en acción.</li>
+        </ul>`
     }
   ]
 };
@@ -1862,10 +1957,10 @@ function renderTourStep() {
   const step = tourSteps[tourIndex];
   if (!step) return;
 
-  const viewLabel = VIEW_TITLES[state.view] || 'Home';
+  const viewLabel = VIEW_TITLES[state.view] || 'Inicio';
   $('tour-step-badge').textContent = `${viewLabel} · ${tourIndex + 1}/${tourSteps.length}`;
   $('tour-title').textContent = step.title;
-  $('tour-text').textContent = step.text;
+  $('tour-text').innerHTML = step.html || esc(step.text || '');
 
   const isInvite = Boolean(step.isHomeInvite);
   $('tour-nav-actions').classList.toggle('hidden', isInvite);
@@ -1962,7 +2057,7 @@ $('btn-tour-help').addEventListener('click', (e) => {
     closeHelpMenu();
   } else {
     const { muted } = getMergedTourState();
-    $('help-context-label').textContent = `Guía de ${VIEW_TITLES[state.view] || 'Home'}`;
+    $('help-context-label').textContent = `Guía de ${VIEW_TITLES[state.view] || 'Inicio'}`;
     $('help-auto-icon').textContent = muted ? '🔔' : '🔕';
     $('help-auto-label').textContent = muted ? 'Activar guías automáticas' : 'Silenciar guías automáticas';
     $('help-auto-sub').textContent = muted ? 'Mostrar al entrar por primera vez a una pestaña' : 'Solo abrirlas cuando toques ❓';
@@ -1975,6 +2070,10 @@ document.addEventListener('click', (e) => {
 });
 $('btn-help-context').addEventListener('click', () => {
   startTourForView(state.view, { isAuto: false });
+});
+$('btn-help-guide').addEventListener('click', () => {
+  closeHelpMenu();
+  openModal('modal-guide');
 });
 $('btn-help-reset').addEventListener('click', async () => {
   closeHelpMenu();
@@ -1991,7 +2090,7 @@ $('btn-help-toggle-auto').addEventListener('click', () => {
 });
 $('btn-tour-settings').addEventListener('click', async () => {
   await resetAllTours();
-  toast('Guías reiniciadas desde Home');
+  toast('Guías reiniciadas desde Inicio');
   setView('dashboard');
 });
 
